@@ -60,7 +60,11 @@ if (hasAll) {
   if (hasKimi) selectedRuntimes.push('kimi');
 }
 
-// Helper to get directory name for a runtime (used for local/project installs)
+/**
+ * Get the local directory name used for a given runtime.
+ * @param {string} runtime - Runtime identifier: 'opencode', 'gemini', 'codex', 'kimi', or 'claude'.
+ * @returns {string} The directory name to use for local/project installs (e.g., ".opencode", ".gemini", ".codex", ".kimi", or ".claude").
+ */
 function getDirName(runtime) {
   if (runtime === 'opencode') return '.opencode';
   if (runtime === 'gemini') return '.gemini';
@@ -70,11 +74,10 @@ function getDirName(runtime) {
 }
 
 /**
- * Get the config directory path relative to home directory for a runtime
- * Used for templating hooks that use path.join(homeDir, '<configDir>', ...)
- * @param {string} runtime - 'claude', 'opencode', 'gemini', 'codex', or 'kimi'
- * @param {boolean} isGlobal - Whether this is a global install
- */
+ * Produce a home-relative path fragment for the given runtime suitable for insertion into a path.join(...) template.
+ * @param {string} runtime - One of 'claude', 'opencode', 'gemini', 'codex', or 'kimi'; selects the runtime-specific config directory name.
+ * @param {boolean} isGlobal - If true, return the global (home-relative) config path components; if false, return the local directory name pattern.
+ * @returns {string} A string of one or more quoted path segments separated by commas (e.g., "'.config', 'opencode'" or "'.gemini'") representing components to join under the user's home directory.
 function getConfigDirFromHome(runtime, isGlobal) {
   if (!isGlobal) {
     // Local installs use the same dir name pattern
@@ -93,9 +96,15 @@ function getConfigDirFromHome(runtime, isGlobal) {
 }
 
 /**
- * Get the global config directory for OpenCode
- * OpenCode follows XDG Base Directory spec and uses ~/.config/opencode/
- * Priority: OPENCODE_CONFIG_DIR > dirname(OPENCODE_CONFIG) > XDG_CONFIG_HOME/opencode > ~/.config/opencode
+ * Resolve the OpenCode global configuration directory path.
+ *
+ * Determines the directory by checking, in order of precedence:
+ * 1) OPENCODE_CONFIG_DIR
+ * 2) the directory containing OPENCODE_CONFIG
+ * 3) XDG_CONFIG_HOME/opencode
+ * 4) ~/.config/opencode
+ *
+ * @returns {string} The resolved OpenCode global config directory path.
  */
 function getOpencodeGlobalDir() {
   // 1. Explicit OPENCODE_CONFIG_DIR env var
@@ -118,9 +127,10 @@ function getOpencodeGlobalDir() {
 }
 
 /**
- * Get the Kimi global skills directory
- * Kimi follows XDG Base Directory spec and uses ~/.config/agents/skills/
- * Priority: KIMI_SKILLS_DIR > ~/.config/agents/skills/ > ~/.agents/skills/ > ~/.kimi/skills/
+ * Resolve the global Kimi skills directory path following environment and XDG precedence.
+ *
+ * Checks KIMI_SKILLS_DIR, then XDG_CONFIG_HOME/agents/skills, then defaults to ~/.config/agents/skills.
+ * @returns {string} The absolute path to the Kimi global skills directory.
  */
 function getKimiGlobalSkillsDir() {
   // 1. Explicit KIMI_SKILLS_DIR env var
@@ -138,9 +148,11 @@ function getKimiGlobalSkillsDir() {
 }
 
 /**
- * Get the global config directory for a runtime
- * @param {string} runtime - 'claude', 'opencode', 'gemini', 'codex', or 'kimi'
- * @param {string|null} explicitDir - Explicit directory from --config-dir flag
+ * Resolve the global configuration directory path for the specified runtime.
+ *
+ * @param {('claude'|'opencode'|'gemini'|'codex'|'kimi')} runtime - Target runtime; determines env var and default home subdirectory used.
+ * @param {string|null} explicitDir - Explicit directory provided via --config-dir; when present it overrides environment and default locations.
+ * @returns {string} The expanded filesystem path to the runtime's global config directory.
  */
 function getGlobalDir(runtime, explicitDir = null) {
   if (runtime === 'opencode') {
@@ -206,7 +218,15 @@ const banner = '\n' +
   '  A meta-prompting, context engineering and spec-driven\n' +
   '  development system for Claude Code, OpenCode, Gemini, Codex, and Kimi by TÂCHES.\n';
 
-// Parse --config-dir argument
+/**
+ * Parse command-line flags to extract an explicit config directory path.
+ *
+ * Returns the path provided to `--config-dir` or `-c`, supporting both separate-argument
+ * (`--config-dir /path`) and `--config-dir=/path` forms. If the flag is present but
+ * missing a value, prints an error to stderr and exits the process with code 1.
+ *
+ * @returns {string|null} The configured path if supplied, or `null` if the flag was not provided.
+ */
 function parseConfigDirArg() {
   const configDirIndex = args.findIndex(arg => arg === '--config-dir' || arg === '-c');
   if (configDirIndex !== -1) {
@@ -288,9 +308,10 @@ function writeSettings(settingsPath, settings) {
 const attributionCache = new Map();
 
 /**
- * Get commit attribution setting for a runtime
- * @param {string} runtime - 'claude', 'opencode', 'gemini', 'codex', or 'kimi'
- * @returns {null|undefined|string} null = remove, undefined = keep default, string = custom
+ * Determine the commit attribution behavior for the given runtime.
+ *
+ * @param {string} runtime - Target runtime: 'claude', 'opencode', 'gemini', 'codex', or 'kimi'.
+ * @returns {null|undefined|string} `null` to remove Co-Authored-By lines, `undefined` to keep the runtime's default behavior, or a string to use a custom attribution value.
  */
 function getCommitAttribution(runtime) {
   // Return cached value if available
@@ -436,11 +457,11 @@ function convertToolName(claudeTool) {
 }
 
 /**
- * Convert a Claude Code tool name to Gemini CLI format
- * - Applies Claude→Gemini mapping (Read→read_file, Bash→run_shell_command, etc.)
- * - Filters out MCP tools (mcp__*) — they are auto-discovered at runtime in Gemini
- * - Filters out Task — agents are auto-registered as tools in Gemini
- * @returns {string|null} Gemini tool name, or null if tool should be excluded
+ * Map a Claude Code tool name to its Gemini CLI equivalent.
+ *
+ * Returns `null` for tools that should be excluded from Gemini (MCP tools with the `mcp__` prefix and `Task`).
+ * @param {string} claudeTool - The Claude Code tool name.
+ * @returns {string|null} The corresponding Gemini tool name, or `null` if the tool should be excluded.
  */
 function convertGeminiToolName(claudeTool) {
   // MCP tools: exclude — auto-discovered from mcpServers config at runtime
@@ -460,10 +481,10 @@ function convertGeminiToolName(claudeTool) {
 }
 
 /**
- * Convert a Claude Code tool name to Kimi CLI format
- * - Applies Claude→Kimi mapping (Read→ReadFile, Bash→Shell, etc.)
- * - MCP tools: exclude — configured via mcp section in config.toml
- * @returns {string|null} Kimi tool path (e.g., 'kimi_cli.tools.file:ReadFile'), or null if excluded
+ * Map a Claude Code tool name to a Kimi CLI module:path identifier.
+ *
+ * @param {string} claudeTool - Tool name from Claude Code (e.g., "Read", "Bash", "Task").
+ * @returns {string|null} Kimi tool module:path (for example, "kimi_cli.tools.file:ReadFile") when supported; `null` when the tool is an MCP tool (prefixed `mcp__`) or otherwise unsupported.
  */
 function convertKimiToolName(claudeTool) {
   // MCP tools: exclude — configured separately in config.toml
@@ -505,6 +526,11 @@ function convertKimiToolName(claudeTool) {
   return null;
 }
 
+/**
+ * Collapse consecutive whitespace into single spaces and remove leading/trailing whitespace.
+ * @param {string} value - The string to normalize.
+ * @returns {string} The normalized single-line string.
+ */
 function toSingleLine(value) {
   return value.replace(/\s+/g, ' ').trim();
 }
@@ -805,14 +831,11 @@ function stripSubTags(content) {
 }
 
 /**
- * Convert Claude Code agent frontmatter to Gemini CLI format
- * Gemini agents use .md files with YAML frontmatter, same as Claude,
- * but with different field names and formats:
- * - tools: must be a YAML array (not comma-separated string)
- * - tool names: must use Gemini built-in names (read_file, not Read)
- * - color: must be removed (causes validation error)
- * - mcp__* tools: must be excluded (auto-discovered at runtime)
- */
+ * Convert a Claude Code agent Markdown document into a Gemini CLI-compatible agent Markdown.
+ *
+ * Transforms the YAML frontmatter and body to meet Gemini requirements: converts tool fields into a YAML array using Gemini tool names, removes unsupported fields (e.g., `color`) and mcp__* tools, and escapes `${VAR}`-style placeholders in the body to `$VAR`.
+ * @param {string} content - The full agent Markdown content (may include YAML frontmatter and body).
+ * @returns {string} The converted agent Markdown suitable for use with the Gemini CLI.
 function convertClaudeToGeminiAgent(content) {
   if (!content.startsWith('---')) return content;
 
@@ -893,12 +916,15 @@ function convertClaudeToGeminiAgent(content) {
 }
 
 /**
- * Convert Claude Code markdown command to Kimi skill format
- * Kimi uses skills in ~/.config/agents/skills/gsd-<command>/SKILL.md
- * Commands are invoked via /skill:gsd-<command> or /flow:gsd-<command>
- * @param {string} content - Markdown file content with YAML frontmatter
- * @param {string} skillName - Name of the skill (e.g., 'gsd-new-project')
- * @returns {string} - Converted skill content
+ * Convert a Claude Code markdown command into Kimi SKILL.md content.
+ *
+ * Preserves the command description from YAML frontmatter into a minimal Kimi frontmatter,
+ * rewrites path references from ~/.claude to ~/.kimi, converts `/gsd:<name>` invocations to
+ * `/skill:gsd-<name>` inline invocations, and maps common Claude tool names to Kimi equivalents.
+ *
+ * @param {string} content - Markdown content containing optional YAML frontmatter and body.
+ * @param {string} skillName - Target skill name (e.g., "gsd-new-project") used in the Kimi frontmatter.
+ * @returns {string} Kimi-formatted SKILL.md content including frontmatter and body.
  */
 function convertClaudeToKimiSkill(content, skillName) {
   let converted = content;
@@ -940,11 +966,10 @@ function convertClaudeToKimiSkill(content, skillName) {
 }
 
 /**
- * Convert Claude Code agent markdown to Kimi agent YAML format
- * Kimi agents use YAML with tool module paths
- * @param {string} content - Agent markdown content
- * @returns {string} - YAML formatted agent definition
- */
+ * Convert a Claude Code agent Markdown document into a Kimi agent definition and separate system prompt.
+ *
+ * @param {string} content - Agent Markdown containing YAML frontmatter (expected fields: `name`, `description`, `tools`) and a body used as the system prompt.
+ * @returns {{yaml: string, systemPrompt: string} | null} An object with `yaml` containing the Kimi agent YAML and `systemPrompt` containing the agent's system prompt text; returns `null` when the input has no frontmatter. The YAML includes `version`, `agent.name`, optional `agent.description`, `agent.tools` (unsupported tools are omitted), and `agent.system_prompt_path` set to `./<name>.md`. The returned `systemPrompt` has `${VAR}` patterns escaped for Kimi CLI compatibility. */
 function convertClaudeToKimiAgent(content) {
   const { frontmatter, body } = extractFrontmatterAndBody(content);
   
@@ -999,8 +1024,18 @@ function convertClaudeToKimiAgent(content) {
 }
 
 /**
- * Copy commands as Kimi skills
- * Kimi uses skills/gsd-<command>/SKILL.md structure
+ * Convert Markdown commands into Kimi skill directories and write them under the target skills directory.
+ *
+ * Reads .md command files from srcDir (recursing subdirectories), converts each command into a Kimi SKILL.md
+ * using format and mappings for the given runtime, and writes them to skillsDir under directories named
+ * "<prefix>-<command>" (prefix is propagated through subdirectories). Existing GSD-prefixed Kimi skill
+ * directories in skillsDir are removed before writing to avoid stale entries.
+ *
+ * @param {string} srcDir - Source directory containing Markdown command files to convert; recursion preserved.
+ * @param {string} skillsDir - Destination directory where Kimi skill folders (gsd-<name>) will be created.
+ * @param {string} prefix - Prefix used to name created skills (e.g., "gsd"); nested subdirectories append to this prefix.
+ * @param {string} pathPrefix - Path fragment used to rewrite global Claude references (replaces "~/\.claude/" occurrences).
+ * @param {string} runtime - Runtime identifier (e.g., "kimi") used to resolve runtime-specific name/path conversions.
  */
 function copyCommandsAsKimiSkills(srcDir, skillsDir, prefix, pathPrefix, runtime) {
   if (!fs.existsSync(srcDir)) {
@@ -1017,6 +1052,14 @@ function copyCommandsAsKimiSkills(srcDir, skillsDir, prefix, pathPrefix, runtime
     }
   }
 
+  /**
+   * Recursively scans a source directory for Markdown command files and creates corresponding Kimi skill folders with transformed SKILL.md files.
+   *
+   * For each `.md` file found, a skill directory named `{currentPrefix}-{basename}` is created under the module-level `skillsDir`. The file content is adapted (path references replaced, commit attribution processed, and converted to Kimi skill format) and written as `SKILL.md` in the new skill directory. Non-`.md` files are ignored.
+   *
+   * @param {string} currentSrcDir - Path to the directory to scan.
+   * @param {string} currentPrefix - Prefix to use when constructing skill directory names.
+   */
   function recurse(currentSrcDir, currentPrefix) {
     const entries = fs.readdirSync(currentSrcDir, { withFileTypes: true });
 
@@ -1053,6 +1096,16 @@ function copyCommandsAsKimiSkills(srcDir, skillsDir, prefix, pathPrefix, runtime
   recurse(srcDir, prefix);
 }
 
+/**
+ * Convert Claude Code YAML frontmatter and markup to OpenCode-compatible frontmatter and content.
+ *
+ * Performs token replacements (tool names, command paths, config paths, and subagent type),
+ * converts color names to hex when present, removes `name:` from frontmatter, and merges
+ * `allowed-tools` / `tools` entries into an OpenCode `tools:` object with normalized tool keys.
+ *
+ * @param {string} content - Markdown text that may include a YAML frontmatter block.
+ * @returns {string} The input content rewritten for OpenCode compatibility, with converted frontmatter and body.
+ */
 function convertClaudeToOpencodeFrontmatter(content) {
   // Replace tool name references in content (applies to all files)
   let convertedContent = content;
@@ -1457,10 +1510,12 @@ function cleanupOrphanedHooks(settings) {
 }
 
 /**
- * Uninstall GSD from the specified directory for a specific runtime
- * Removes only GSD-specific files/directories, preserves user content
- * @param {boolean} isGlobal - Whether to uninstall from global or local
- * @param {string} runtime - Target runtime ('claude', 'opencode', 'gemini', 'codex', 'kimi')
+ * Remove only GSD-created files and configuration for a given runtime without touching user content.
+ *
+ * Removes GSD commands/skills, agents, hooks, manifest/settings edits, and runtime-specific permissions/config
+ * entries that were added by the installer; preserves unrelated files in the target installation directory.
+ * @param {boolean} isGlobal - If true, uninstall from the global config location; otherwise uninstall from the current working directory.
+ * @param {string} runtime - Target runtime to uninstall for. One of: 'claude', 'opencode', 'gemini', 'codex', 'kimi'. Defaults to 'claude'.
  */
 function uninstall(isGlobal, runtime = 'claude') {
   const isOpencode = runtime === 'opencode';
@@ -2118,6 +2173,20 @@ function reportLocalPatches(configDir, runtime = 'claude') {
   return meta.files || [];
 }
 
+/**
+ * Install GSD assets and runtime-specific files into the target configuration directory for the specified runtime.
+ *
+ * This performs file copying, format conversions, hook templating, manifest generation, and settings adjustments
+ * required to make GSD work with the selected runtime (`'claude'`, `'opencode'`, `'gemini'`, `'codex'`, or `'kimi'`).
+ *
+ * @param {boolean} isGlobal - If true install into the global config location for the runtime; if false install locally under the current working directory.
+ * @param {string} [runtime='claude'] - Target runtime name: 'claude', 'opencode', 'gemini', 'codex', or 'kimi'.
+ * @returns {{settingsPath: string|null, settings: Object|null, statuslineCommand: string|null, runtime: string}} An object containing:
+ *  - `settingsPath`: path to the runtime settings file to write (or `null` when not applicable),
+ *  - `settings`: the settings object after any modifications (or `null` when not applicable),
+ *  - `statuslineCommand`: command string to register for the statusline hook (or `null` when not applicable),
+ *  - `runtime`: the runtime name that was installed.
+ */
 function install(isGlobal, runtime = 'claude') {
   const isOpencode = runtime === 'opencode';
   const isGemini = runtime === 'gemini';
@@ -2437,7 +2506,17 @@ function install(isGlobal, runtime = 'claude') {
 }
 
 /**
- * Apply statusline config, then print completion message
+ * Apply statusline configuration, perform runtime-specific post-install actions, and print final user instructions.
+ *
+ * May update and write the runtime settings file, configure OpenCode permissions, and print a completion message
+ * with the command the user should run in the target runtime.
+ *
+ * @param {string} settingsPath - Filesystem path where settings should be written (e.g., settings.json).
+ * @param {Object} settings - Settings object to persist; may be modified to include statusLine configuration.
+ * @param {string} statuslineCommand - Command string to use for the statusline entry when enabled.
+ * @param {boolean} shouldInstallStatusline - Whether to add a statusline entry to the settings.
+ * @param {('claude'|'opencode'|'gemini'|'codex'|'kimi')} [runtime='claude'] - Target runtime; controls which actions are taken and the printed instructions.
+ * @param {boolean} [isGlobal=true] - Whether the installation target is global (affects OpenCode permission configuration).
  */
 function finishInstall(settingsPath, settings, statuslineCommand, shouldInstallStatusline, runtime = 'claude', isGlobal = true) {
   const isOpencode = runtime === 'opencode';
@@ -2531,7 +2610,13 @@ function handleStatusline(settings, isInteractive, callback) {
 }
 
 /**
- * Prompt for runtime selection
+ * Ask the user which runtime(s) to install and invoke the callback with the chosen runtimes.
+ *
+ * Prompts the user interactively and passes an array of runtime identifiers to the provided callback.
+ * If the user provides no input the default selection is `['claude']`. Choosing "All" yields
+ * `['claude','opencode','gemini','codex','kimi']`.
+ *
+ * @param {(runtimes: string[]) => void} callback - Called with the selected runtime identifiers.
  */
 function promptRuntime(callback) {
   const rl = readline.createInterface({
